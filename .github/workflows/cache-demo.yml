@@ -1,0 +1,84 @@
+name: CI Cache Demo
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:  # Allows manual triggering
+
+jobs:
+  cache-demo:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      
+    - name: Setup Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.9'
+        
+    - name: Cache dependencies with custom key
+      uses: actions/cache@v4
+      id: dependency-cache
+      with:
+        path: |
+          ~/.cache/pip
+          **/__pycache__
+          ./dependencies
+        key: cache-4947e41-${{ runner.os }}-${{ hashFiles('**/requirements.txt') }}
+        restore-keys: |
+          cache-4947e41-${{ runner.os }}-
+          
+    - name: prime-cache-4947e41
+      id: cache-primer
+      run: |
+        echo "🔍 Checking cache status for key: cache-4947e41"
+        
+        if steps.dependency-cache.outputs.cache-hit == 'true'; then
+          echo "✅ CACHE HIT - Dependencies restored from cache"
+          echo "Cache key: cache-4947e41"
+          echo "Cache size: $(du -sh ~/.cache/pip 2>/dev/null | cut -f1) recovered"
+        else
+          echo "🔄 CACHE MISS - Priming cache with dependencies"
+          echo "Installing dependencies to populate cache..."
+          
+          # Create requirements.txt if it doesn't exist
+          if [ ! -f "requirements.txt" ]; then
+            echo "Creating requirements.txt to demonstrate caching"
+            cat > requirements.txt << EOF
+            requests==2.31.0
+            numpy==1.24.3
+            pandas==2.0.3
+            pytest==7.4.0
+            black==23.9.1
+            EOF
+          fi
+          
+          # Install dependencies to populate the cache
+          pip install -r requirements.txt
+          
+          # Create some additional cached files
+          mkdir -p dependencies
+          echo "Cached data for cache-4947e41" > dependencies/cache-info.txt
+          date > dependencies/cache-timestamp.txt
+          
+          echo "✅ Cache primed successfully with key: cache-4947e41"
+          echo "Cache size: $(du -sh ~/.cache/pip 2>/dev/null | cut -f1) stored"
+        fi
+        
+        echo "Cache hit: ${{ steps.dependency-cache.outputs.cache-hit }}"
+        
+    - name: Verify cache functionality
+      run: |
+        echo "=== Cache Verification ==="
+        echo "Primary cache key: cache-4947e41"
+        echo "Cache hit: ${{ steps.dependency-cache.outputs.cache-hit }}"
+        echo "Cache key used: ${{ steps.dependency-cache.outputs.cache-primary-key }}"
+        
+        if [ -f "dependencies/cache-info.txt" ]; then
+          echo "Cached files present:"
+          cat dependencies/cache-info.txt
+        fi
